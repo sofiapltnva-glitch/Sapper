@@ -3,5 +3,5 @@
     <Platform Name="x64" />
     <Platform Name="x86" />
   </Configurations>
-  <Project Path="сапер/сапер.vcxproj" />
+  <Project Path="сапер/сапер.vcxproj" Id="751d9a4c-edcc-4bfe-947e-f48ff778c3da" />
 </Solution>
