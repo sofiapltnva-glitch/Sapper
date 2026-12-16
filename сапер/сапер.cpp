@@ -15,6 +15,40 @@ struct Cell {
 
 Cell board[ROW_COUNT][COLUMN_COUNT];
 
+bool isInsideBoard(int row, int column) {
+  return row >= 0 && row < ROW_COUNT && column >= 0 && column < COLUMN_COUNT;
+}
+
+void placeFixedMines() {
+  board[0][1].hasMine = true;
+  board[2][4].hasMine = true;
+  board[3][0].hasMine = true;
+  board[5][7].hasMine = true;
+  board[6][3].hasMine = true;
+  board[8][8].hasMine = true;
+}
+
+void calculateNeighborMines() {
+  for (int row = 0; row < ROW_COUNT; row++) {
+    for (int column = 0; column < COLUMN_COUNT; column++) {
+      if (board[row][column].hasMine) continue;
+
+      int count = 0;
+      for (int rowShift = -1; rowShift <= 1; rowShift++) {
+        for (int columnShift = -1; columnShift <= 1; columnShift++) {
+          int neighborRow = row + rowShift;
+          int neighborColumn = column + columnShift;
+          if (isInsideBoard(neighborRow, neighborColumn) &&
+            board[neighborRow][neighborColumn].hasMine) {
+            count++;
+          }
+        }
+      }
+      board[row][column].neighborMines = count;
+    }
+  }
+}
+
 void printBoard(bool showMines) {
   cout << "\n   ";
   for (int column = 1; column <= COLUMN_COUNT; column++) cout << column << ' ';
@@ -25,11 +59,14 @@ void printBoard(bool showMines) {
     for (int column = 0; column < COLUMN_COUNT; column++) {
       const Cell& cell = board[row][column];
       char symbol = '#';
-      if (showMines && cell.hasMine) {
-        symbol = '*';
-      } else if (cell.state == FLAGGED) {
+      if (showMines) {
+        if (cell.hasMine) symbol = '*';
+        else symbol = (cell.neighborMines == 0) ? '.' : '0' + cell.neighborMines;
+      }
+      else if (cell.state == FLAGGED) {
         symbol = 'F';
-      } else if (cell.state == OPENED) {
+      }
+      else if (cell.state == OPENED) {
         symbol = (cell.neighborMines == 0) ? '.' : '0' + cell.neighborMines;
       }
       cout << symbol << ' ';
@@ -39,6 +76,8 @@ void printBoard(bool showMines) {
 }
 
 int main() {
-  printBoard(false);
+  placeFixedMines();
+  calculateNeighborMines();
+  printBoard(true);
   return 0;
 }
