@@ -1,4 +1,5 @@
 ﻿#include <iostream>
+#include <queue>
 
 using namespace std;
 
@@ -80,6 +81,37 @@ void printBoard(bool showMines) {
   }
 }
 
+void openCellsFrom(int startRow, int startColumn) {
+  queue<pair<int, int>> cellsToProcess;
+
+  board[startRow][startColumn].state = OPENED;
+  openedCellsCount++;
+  cellsToProcess.push({ startRow, startColumn });
+
+  while (!cellsToProcess.empty()) {
+    pair<int, int> current = cellsToProcess.front();
+    cellsToProcess.pop();
+
+    if (board[current.first][current.second].neighborMines != 0) continue;
+
+    for (int rowShift = -1; rowShift <= 1; rowShift++) {
+      for (int columnShift = -1; columnShift <= 1; columnShift++) {
+        int neighborRow = current.first + rowShift;
+        int neighborColumn = current.second + columnShift;
+
+        if (!isInsideBoard(neighborRow, neighborColumn)) continue;
+
+        Cell& neighbor = board[neighborRow][neighborColumn];
+        if (neighbor.state != CLOSED) continue;
+
+        neighbor.state = OPENED;
+        openedCellsCount++;
+        cellsToProcess.push({ neighborRow, neighborColumn });
+      }
+    }
+  }
+}
+
 void handleCommand(char command, int row, int column) {
   if (!isInsideBoard(row, column)) {
     cout << "No such cell.\n";
@@ -107,8 +139,7 @@ void handleCommand(char command, int row, int column) {
       return;
     }
 
-    chosenCell.state = OPENED;
-    openedCellsCount++;
+    openCellsFrom(row, column);
 
     if (openedCellsCount == ROW_COUNT * COLUMN_COUNT - MINE_COUNT) {
       gameStatus = WON;
