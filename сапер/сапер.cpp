@@ -1,10 +1,14 @@
 ﻿#include <iostream>
+
 using namespace std;
 
 const int ROW_COUNT = 9;
 const int COLUMN_COUNT = 9;
+const int MINE_COUNT = 6;
 
 enum CellState { CLOSED, OPENED, FLAGGED };
+
+enum GameStatus { PLAYING, WON, LOST };
 
 struct Cell {
   CellState state = CLOSED;
@@ -13,6 +17,8 @@ struct Cell {
 };
 
 Cell board[ROW_COUNT][COLUMN_COUNT];
+int openedCellsCount = 0;
+GameStatus gameStatus = PLAYING;
 
 bool isInsideBoard(int row, int column) {
   return row >= 0 && row < ROW_COUNT && column >= 0 && column < COLUMN_COUNT;
@@ -95,7 +101,18 @@ void handleCommand(char command, int row, int column) {
       cout << "Remove the flag first.\n";
       return;
     }
+
+    if (chosenCell.hasMine) {
+      gameStatus = LOST;
+      return;
+    }
+
     chosenCell.state = OPENED;
+    openedCellsCount++;
+
+    if (openedCellsCount == ROW_COUNT * COLUMN_COUNT - MINE_COUNT) {
+      gameStatus = WON;
+    }
   }
   else {
     cout << "Unknown command. Use o or f.\n";
@@ -108,7 +125,7 @@ int main() {
 
   cout << "o row column - open, f row column - flag\n";
 
-  while (true) {
+  while (gameStatus == PLAYING) {
     printBoard(false);
 
     char command;
@@ -118,4 +135,13 @@ int main() {
 
     handleCommand(command, row - 1, column - 1);
   }
+
+  printBoard(true);
+  if (gameStatus == WON) {
+    cout << "You won!\n";
+  }
+  else {
+    cout << "You hit a mine. Game over.\n";
+  }
+  return 0;
 }
