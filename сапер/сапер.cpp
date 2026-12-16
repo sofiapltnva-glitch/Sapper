@@ -1,5 +1,4 @@
 ﻿#include <iostream>
-
 using namespace std;
 
 const int ROW_COUNT = 9;
@@ -75,9 +74,48 @@ void printBoard(bool showMines) {
   }
 }
 
+void handleCommand(char command, int row, int column) {
+  if (!isInsideBoard(row, column)) {
+    cout << "No such cell.\n";
+    return;
+  }
+
+  Cell& chosenCell = board[row][column];
+
+  if (chosenCell.state == OPENED) {
+    cout << "Cell is already open.\n";
+    return;
+  }
+
+  if (command == 'f') {
+    chosenCell.state = (chosenCell.state == FLAGGED) ? CLOSED : FLAGGED;
+  }
+  else if (command == 'o') {
+    if (chosenCell.state == FLAGGED) {
+      cout << "Remove the flag first.\n";
+      return;
+    }
+    chosenCell.state = OPENED;
+  }
+  else {
+    cout << "Unknown command. Use o or f.\n";
+  }
+}
+
 int main() {
   placeFixedMines();
   calculateNeighborMines();
-  printBoard(true);
-  return 0;
+
+  cout << "o row column - open, f row column - flag\n";
+
+  while (true) {
+    printBoard(false);
+
+    char command;
+    int row, column;
+    cout << "> ";
+    if (!(cin >> command >> row >> column)) return 0;
+
+    handleCommand(command, row - 1, column - 1);
+  }
 }
