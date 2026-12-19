@@ -1,5 +1,8 @@
 ﻿#include <iostream>
 #include <queue>
+#include <vector>
+#include <random>
+#include <algorithm>
 
 using namespace std;
 
@@ -19,19 +22,30 @@ struct Cell {
 
 Cell board[ROW_COUNT][COLUMN_COUNT];
 int openedCellsCount = 0;
+bool minesPlaced = false;
 GameStatus gameStatus = PLAYING;
 
 bool isInsideBoard(int row, int column) {
   return row >= 0 && row < ROW_COUNT && column >= 0 && column < COLUMN_COUNT;
 }
 
-void placeFixedMines() {
-  board[0][1].hasMine = true;
-  board[2][4].hasMine = true;
-  board[3][0].hasMine = true;
-  board[5][7].hasMine = true;
-  board[6][3].hasMine = true;
-  board[8][8].hasMine = true;
+void placeRandomMines(int firstRow, int firstColumn) {
+  vector<pair<int, int>> availableCells;
+  for (int row = 0; row < ROW_COUNT; row++) {
+    for (int column = 0; column < COLUMN_COUNT; column++) {
+      if (row != firstRow || column != firstColumn) {
+        availableCells.push_back({ row, column });
+      }
+    }
+  }
+
+  mt19937 randomGenerator(random_device{}());
+  shuffle(availableCells.begin(), availableCells.end(), randomGenerator);
+
+  for (int i = 0; i < MINE_COUNT; i++) {
+    board[availableCells[i].first][availableCells[i].second].hasMine = true;
+  }
+  minesPlaced = true;
 }
 
 void calculateNeighborMines() {
@@ -134,6 +148,11 @@ void handleCommand(char command, int row, int column) {
       return;
     }
 
+    if (!minesPlaced) {
+      placeRandomMines(row, column);
+      calculateNeighborMines();
+    }
+
     if (chosenCell.hasMine) {
       gameStatus = LOST;
       return;
@@ -151,9 +170,6 @@ void handleCommand(char command, int row, int column) {
 }
 
 int main() {
-  placeFixedMines();
-  calculateNeighborMines();
-
   cout << "o row column - open, f row column - flag\n";
 
   while (gameStatus == PLAYING) {
