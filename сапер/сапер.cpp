@@ -6,13 +6,11 @@
 
 using namespace std;
 
-const int ROW_COUNT = 9;
-const int COLUMN_COUNT = 9;
-const int MINE_COUNT = 6;
+const int ROWS = 9;
+const int COLUMNS = 9;
+const int MINES = 6;
 
 enum CellState { CLOSED, OPENED, FLAGGED };
-
-enum GameStatus { PLAYING, WON, LOST };
 
 struct Cell {
   CellState state = CLOSED;
@@ -20,175 +18,132 @@ struct Cell {
   int neighborMines = 0;
 };
 
-Cell board[ROW_COUNT][COLUMN_COUNT];
-int openedCellsCount = 0;
+Cell board[ROWS][COLUMNS];
+int openedCount = 0;
 bool minesPlaced = false;
-GameStatus gameStatus = PLAYING;
+bool gameOver = false;
+bool playerWon = false;
 
-bool isInsideBoard(int row, int column) {
-  return row >= 0 && row < ROW_COUNT && column >= 0 && column < COLUMN_COUNT;
+bool isInside(int row, int column) {
+  return row >= 0 && row < ROWS && column >= 0 && column < COLUMNS;
 }
 
-void placeRandomMines(int firstRow, int firstColumn) {
-  vector<pair<int, int>> availableCells;
-  for (int row = 0; row < ROW_COUNT; row++) {
-    for (int column = 0; column < COLUMN_COUNT; column++) {
-      if (row != firstRow || column != firstColumn) {
-        availableCells.push_back({ row, column });
-      }
+// Randomly place mines, except on the first chosen cell
+void placeMines(int firstRow, int firstColumn) {
+  vector<pair<int, int>> freeCells;
+  for (int row = 0; row < ROWS; row++)
+    for (int column = 0; column < COLUMNS; column++)
+      if (row != firstRow || column != firstColumn)
+        freeCells.push_back({ row, column });
+
+  mt19937 generator(random_device{}());
+  shuffle(freeCells.begin(), freeCells.end(), generator);
+
+  for (int i = 0; i < MINES; i++)
+    board[freeCells[i].first][freeCells[i].second].hasMine = true;
+
+  // Count mines around every safe cell
+  for (int row = 0; row < ROWS; row++) {
+    for (int column = 0; column < COLUMNS; column++) {
+      for (int dRow = -1; dRow <= 1; dRow++)
+        for (int dColumn = -1; dColumn <= 1; dColumn++) {
+          int nRow = row + dRow, nColumn = column + dColumn;
+          if (isInside(nRow, nColumn) && board[nRow][nColumn].hasMine)
+            board[row][column].neighborMines++;
+        }
     }
-  }
-
-  mt19937 randomGenerator(random_device{}());
-  shuffle(availableCells.begin(), availableCells.end(), randomGenerator);
-
-  for (int i = 0; i < MINE_COUNT; i++) {
-    board[availableCells[i].first][availableCells[i].second].hasMine = true;
   }
   minesPlaced = true;
 }
 
-void calculateNeighborMines() {
-  for (int row = 0; row < ROW_COUNT; row++) {
-    for (int column = 0; column < COLUMN_COUNT; column++) {
-      if (board[row][column].hasMine) continue;
-
-      int count = 0;
-      for (int rowShift = -1; rowShift <= 1; rowShift++) {
-        for (int columnShift = -1; columnShift <= 1; columnShift++) {
-          int neighborRow = row + rowShift;
-          int neighborColumn = column + columnShift;
-          if (isInsideBoard(neighborRow, neighborColumn) &&
-            board[neighborRow][neighborColumn].hasMine) {
-            count++;
-          }
-        }
-      }
-      board[row][column].neighborMines = count;
-    }
-  }
+char cellSymbol(const Cell& cell, bool revealAll) {
+  if (revealAll && cell.hasMine) return '*';
+  if (!revealAll && cell.state == FLAGGED) return 'F';
+  if (!revealAll && cell.state == CLOSED) return '#';
+  return cell.neighborMines == 0 ? '.' : '0' + cell.neighborMines;
 }
 
-void printBoard(bool showMines) {
+void printBoard(bool revealAll) {
   cout << "\n   ";
-  for (int column = 1; column <= COLUMN_COUNT; column++) cout << column << ' ';
+  for (int column = 1; column <= COLUMNS; column++) cout << column << ' ';
   cout << '\n';
-
-  for (int row = 0; row < ROW_COUNT; row++) {
+  for (int row = 0; row < ROWS; row++) {
     cout << row + 1 << "  ";
-    for (int column = 0; column < COLUMN_COUNT; column++) {
-      const Cell& cell = board[row][column];
-      char symbol = '#';
-      if (showMines) {
-        if (cell.hasMine) symbol = '*';
-        else symbol = (cell.neighborMines == 0) ? '.' : '0' + cell.neighborMines;
-      }
-      else if (cell.state == FLAGGED) {
-        symbol = 'F';
-      }
-      else if (cell.state == OPENED) {
-        symbol = (cell.neighborMines == 0) ? '.' : '0' + cell.neighborMines;
-      }
-      cout << symbol << ' ';
-    }
+    for (int column = 0; column < COLUMNS; column++)
+      cout << cellSymbol(board[row][column], revealAll) << ' ';
     cout << '\n';
   }
 }
 
-void openCellsFrom(int startRow, int startColumn) {
-  queue<pair<int, int>> cellsToProcess;
+// Open a cell; if it has no mines around, open the whole empty area
+void openCell(int row, int column) {
+  queue<pair<int, int>> toCheck;
+  board[row][column].state = OPENED;
+  openedCount++;
+  toCheck.push({ row, column });
 
-  board[startRow][startColumn].state = OPENED;
-  openedCellsCount++;
-  cellsToProcess.push({ startRow, startColumn });
+  while (!toCheck.empty()) {
+    auto [currentRow, currentColumn] = toCheck.front();
+    toCheck.pop();
+    if (board[currentRow][currentColumn].neighborMines != 0) continue;
 
-  while (!cellsToProcess.empty()) {
-    pair<int, int> current = cellsToProcess.front();
-    cellsToProcess.pop();
-
-    if (board[current.first][current.second].neighborMines != 0) continue;
-
-    for (int rowShift = -1; rowShift <= 1; rowShift++) {
-      for (int columnShift = -1; columnShift <= 1; columnShift++) {
-        int neighborRow = current.first + rowShift;
-        int neighborColumn = current.second + columnShift;
-
-        if (!isInsideBoard(neighborRow, neighborColumn)) continue;
-
-        Cell& neighbor = board[neighborRow][neighborColumn];
-        if (neighbor.state != CLOSED) continue;
-
-        neighbor.state = OPENED;
-        openedCellsCount++;
-        cellsToProcess.push({ neighborRow, neighborColumn });
+    for (int dRow = -1; dRow <= 1; dRow++)
+      for (int dColumn = -1; dColumn <= 1; dColumn++) {
+        int nRow = currentRow + dRow, nColumn = currentColumn + dColumn;
+        if (isInside(nRow, nColumn) && board[nRow][nColumn].state == CLOSED) {
+          board[nRow][nColumn].state = OPENED;
+          openedCount++;
+          toCheck.push({ nRow, nColumn });
+        }
       }
-    }
   }
 }
 
 void handleCommand(char command, int row, int column) {
-  if (!isInsideBoard(row, column)) {
-    cout << "No such cell.\n";
+  if (!isInside(row, column) || (command != 'o' && command != 'f')) {
+    cout << "Wrong command.\n";
     return;
   }
-
-  Cell& chosenCell = board[row][column];
-
-  if (chosenCell.state == OPENED) {
+  Cell& cell = board[row][column];
+  if (cell.state == OPENED) {
     cout << "Cell is already open.\n";
     return;
   }
 
   if (command == 'f') {
-    chosenCell.state = (chosenCell.state == FLAGGED) ? CLOSED : FLAGGED;
+    cell.state = (cell.state == FLAGGED) ? CLOSED : FLAGGED;
+    return;
   }
-  else if (command == 'o') {
-    if (chosenCell.state == FLAGGED) {
-      cout << "Remove the flag first.\n";
-      return;
-    }
 
-    if (!minesPlaced) {
-      placeRandomMines(row, column);
-      calculateNeighborMines();
-    }
-
-    if (chosenCell.hasMine) {
-      gameStatus = LOST;
-      return;
-    }
-
-    openCellsFrom(row, column);
-
-    if (openedCellsCount == ROW_COUNT * COLUMN_COUNT - MINE_COUNT) {
-      gameStatus = WON;
-    }
+  if (cell.state == FLAGGED) {
+    cout << "Remove the flag first.\n";
+    return;
   }
-  else {
-    cout << "Unknown command. Use o or f.\n";
+  if (!minesPlaced) placeMines(row, column);
+
+  if (cell.hasMine) {
+    gameOver = true;
+    return;
+  }
+  openCell(row, column);
+  if (openedCount == ROWS * COLUMNS - MINES) {
+    gameOver = true;
+    playerWon = true;
   }
 }
 
 int main() {
   cout << "o row column - open, f row column - flag\n";
 
-  while (gameStatus == PLAYING) {
+  while (!gameOver) {
     printBoard(false);
-
     char command;
     int row, column;
     cout << "> ";
     if (!(cin >> command >> row >> column)) return 0;
-
     handleCommand(command, row - 1, column - 1);
   }
 
   printBoard(true);
-  if (gameStatus == WON) {
-    cout << "You won!\n";
-  }
-  else {
-    cout << "You hit a mine. Game over.\n";
-  }
-  return 0;
+  cout << (playerWon ? "You won!\n" : "You hit a mine. Game over.\n");
 }
